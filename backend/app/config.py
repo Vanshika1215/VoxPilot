@@ -14,7 +14,7 @@ BROWSER_HEADLESS = os.getenv("BROWSER_HEADLESS", "false").lower() == "true"
 BROWSER_SLOW_MO = int(os.getenv("BROWSER_SLOW_MO", "0"))
 MAX_STEPS = int(os.getenv("MAX_STEPS", "20"))
 STEP_TIMEOUT_MS = int(os.getenv("STEP_TIMEOUT_MS", "15000"))
-FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173").strip()
+FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "https://voxpilot-1-x2j5.onrender.com").strip()
 PORT = int(os.getenv("PORT", "8000"))
 
 

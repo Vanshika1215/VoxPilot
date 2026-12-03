@@ -1,4 +1,4 @@
-const API_BASE = import.meta.env.VITE_API_BASE || '';
+const API_BASE = (import.meta.env.VITE_API_BASE || 'https://voxpilot-49lq.onrender.com').replace(/\/$/, '');
 
 async function request(path, options = {}) {
   const res = await fetch(`${API_BASE}${path}`, options);
@@ -84,7 +84,7 @@ export const api = {
 
 export function createTaskSocket(onEvent, onStatusChange) {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const host = import.meta.env.VITE_WS_HOST || window.location.host;
+  const host = import.meta.env.VITE_WS_HOST || 'voxpilot-49lq.onrender.com';
   const ws = new WebSocket(`${protocol}//${host}/ws`);
 
   ws.onopen = () => onStatusChange?.(true);

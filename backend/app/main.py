@@ -80,12 +80,19 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="VoxPilot", version="1.0.0", lifespan=lifespan)
 
+allowed_origins = list(dict.fromkeys([
+    FRONTEND_ORIGIN,
+    "https://voxpilot-1-x2j5.onrender.com",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]))
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[FRONTEND_ORIGIN, "http://127.0.0.1:5173", "http://localhost:5173", "*"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
+    expose_headers=["*"],
 )
 
 
