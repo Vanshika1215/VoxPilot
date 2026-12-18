@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Send,
+  Mic,
+  MicOff,
   Volume2,
   VolumeX,
   AlertTriangle,
   Wifi,
   WifiOff,
-  Chrome,
-  Sparkles,
+  Globe,
   Languages,
   Power,
   X,
@@ -19,6 +20,7 @@ import ExecutionSteps from './components/ExecutionSteps';
 import ResultsPanel from './components/ResultsPanel';
 import ConfirmModal from './components/ConfirmModal';
 import HistoryPanel from './components/HistoryPanel';
+import { HeroVoiceBrowserIllustration } from './components/Illustrations';
 
 const QUICK_COMMANDS = [
   'Google kholo.',
@@ -285,77 +287,74 @@ export default function App() {
     setHistory([]);
   };
 
+  const isBusy = phase === 'thinking' || phase === 'executing';
+
   return (
-    <div className="min-h-screen flex flex-col text-slate-100">
-      {/* Top Command HUD */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#050814]/85 backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#1E211E]">
+      {/* Minimal Top Navigation */}
+      <header className="sticky top-0 z-30 border-b border-[#E5E1D8] bg-[#FAF9F6]/90 backdrop-blur-md">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           {/* Brand */}
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-indigo-600 p-[1px] shadow-[0_0_20px_rgba(34,211,238,0.3)]">
-              <div className="w-full h-full rounded-[11px] bg-slate-950 flex items-center justify-center">
-                <Sparkles className="w-4 h-4 text-cyan-300" />
-              </div>
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-lg bg-[#364B3B] flex items-center justify-center text-[#FAF9F6]">
+              <svg viewBox="0 0 20 20" fill="none" className="w-4 h-4" aria-hidden="true">
+                <path
+                  d="M4.5 10V10M7.25 6.5V13.5M10 4.5V15.5M12.75 7.5V12.5M15.5 9.5V10.5"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                />
+              </svg>
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold tracking-wide text-white">VOXPILOT</h1>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                  JARVIS MVP
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Voice Browser Automation · EN / HI / Hinglish
-              </p>
-            </div>
+            <span className="text-sm font-semibold tracking-tight text-[#1E211E]">VoxPilot</span>
           </div>
 
-          {/* Live Telemetry & Controls */}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Controls & Telemetry */}
+          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
             <span
-              className={`inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-1 rounded-lg border ${
+              className={`inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-1 rounded-lg border shrink-0 ${
                 health
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                  : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                  ? 'bg-[#EBF0EC] border-[#C8D6CB] text-[#364B3B]'
+                  : 'bg-[#FDF0EE] border-[#F1C5C1] text-[#9E2A2B]'
               }`}
             >
-              {health ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-              {health ? 'API Online' : 'API Offline'}
-              {wsConnected && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" title="WebSocket live" />}
+              {health ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+              <span className="hidden sm:inline">{health ? 'Connected' : 'Offline'}</span>
+              {wsConnected && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[#364B3B]" title="WebSocket live" />
+              )}
             </span>
 
             <button
               type="button"
               onClick={handleBrowserToggle}
               disabled={!health}
-              className={`inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-1 rounded-lg border transition disabled:opacity-50 ${
+              className={`inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-1 rounded-lg border transition shrink-0 disabled:opacity-50 ${
                 health?.browser_active
-                  ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-200 hover:bg-cyan-500/25'
-                  : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-cyan-500/40'
+                  ? 'bg-[#EBF0EC] border-[#C8D6CB] text-[#364B3B] hover:bg-[#DFE8E1]'
+                  : 'bg-white border-[#E5E1D8] text-[#1E211E] hover:border-[#364B3B]'
               }`}
               title={health?.browser_active ? 'Click to close Chromium' : 'Click to launch Chromium'}
             >
-              <Chrome className="w-3.5 h-3.5" />
-              {health?.browser_active ? `Chromium (${tabs.length})` : 'Launch Browser'}
-              {health?.browser_active && <Power className="w-3 h-3 text-rose-300 ml-0.5" />}
+              <Globe className="w-3 h-3" />
+              <span>{health?.browser_active ? `Chromium (${tabs.length})` : 'Launch Browser'}</span>
+              {health?.browser_active && <Power className="w-3 h-3 text-[#9E2A2B] ml-0.5" />}
             </button>
 
-            {/* Language Selector */}
-            <label className="inline-flex items-center gap-1.5 text-[11px] font-mono px-2 py-1 rounded-lg border border-slate-800 bg-slate-900/90 text-slate-300">
-              <Languages className="w-3.5 h-3.5 text-indigo-400" />
+            <label className="inline-flex items-center gap-1 text-[11px] font-mono px-2 py-1 rounded-lg border border-[#E5E1D8] bg-white text-[#5F635E] shrink-0">
+              <Languages className="w-3 h-3 text-[#364B3B]" />
               <select
                 value={language}
                 onChange={(e) => setLanguage(e.target.value)}
                 aria-label="Language"
-                className="bg-transparent outline-none text-slate-200 cursor-pointer"
+                className="bg-transparent outline-none text-[#1E211E] cursor-pointer"
               >
-                <option value="auto" className="bg-slate-900">Auto (EN/HI)</option>
-                <option value="en" className="bg-slate-900">English</option>
-                <option value="hi" className="bg-slate-900">Hindi / Hinglish</option>
+                <option value="auto">Auto</option>
+                <option value="en">EN</option>
+                <option value="hi">HI</option>
               </select>
             </label>
 
-            {/* STT Engine Switch */}
             <button
               type="button"
               onClick={() => setPreferWhisper((v) => !v)}
@@ -365,55 +364,51 @@ export default function App() {
                   ? 'Switch between Browser SpeechRecognition and Groq Whisper'
                   : 'Whisper STT requires GROQ_API_KEY in backend/.env'
               }
-              className={`text-[11px] font-mono px-2.5 py-1 rounded-lg border transition disabled:opacity-50 ${
+              className={`hidden md:inline-flex text-[11px] font-mono px-2.5 py-1 rounded-lg border transition shrink-0 disabled:opacity-50 ${
                 preferWhisper
-                  ? 'bg-indigo-500/20 border-indigo-500/40 text-indigo-200'
-                  : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                  ? 'bg-[#EBF0EC] border-[#C8D6CB] text-[#364B3B]'
+                  : 'bg-white border-[#E5E1D8] text-[#5F635E] hover:border-[#C8D6CB]'
               }`}
             >
-              STT: {preferWhisper ? 'Whisper' : 'WebSpeech'}
+              {preferWhisper ? 'Whisper' : 'WebSpeech'}
             </button>
 
-            {/* Voice Output Toggle */}
             <button
               type="button"
               onClick={() => {
                 if (voiceOutputEnabled) voice.stopSpeaking();
                 setVoiceOutputEnabled((v) => !v);
               }}
-              className={`inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-1 rounded-lg border transition ${
+              className={`inline-flex items-center gap-1 text-[11px] font-mono px-2.5 py-1 rounded-lg border transition shrink-0 ${
                 voiceOutputEnabled
-                  ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-200'
-                  : 'bg-slate-900 border-slate-800 text-slate-400'
+                  ? 'bg-white border-[#E5E1D8] text-[#1E211E] hover:border-[#364B3B]'
+                  : 'bg-[#F3F1EB] border-[#E5E1D8] text-[#8C9089]'
               }`}
               title="Toggle spoken voice responses"
             >
-              {voiceOutputEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-              {voiceOutputEnabled ? 'Voice On' : 'Muted'}
+              {voiceOutputEnabled ? <Volume2 className="w-3.5 h-3.5 text-[#364B3B]" /> : <VolumeX className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">{voiceOutputEnabled ? 'Voice On' : 'Muted'}</span>
             </button>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6">
-        {/* Missing Groq key notice (non-blocking) */}
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-10 flex flex-col gap-8">
+        {/* Notices */}
         {health && !health.groq_configured && (
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-amber-200">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
-              <span>
-                <strong>GROQ_API_KEY</strong> is not configured in <code className="font-mono">backend/.env</code>.
-                Running with the built-in multilingual EN/HI/Hinglish fallback planner &amp; Web Speech input. Add your key to enable Groq Llama 3.3 &amp; Whisper STT.
-              </span>
-            </div>
+          <div className="rounded-xl border border-[#F0D59B] bg-[#FEF6E6] px-4 py-2.5 flex items-center gap-2.5 text-xs text-[#6B4100]">
+            <AlertTriangle className="w-4 h-4 text-[#8A5300] shrink-0" />
+            <span>
+              <strong>GROQ_API_KEY</strong> is not configured in <code className="font-mono">backend/.env</code>.
+              Running with the built-in multilingual fallback planner &amp; Web Speech input.
+            </span>
           </div>
         )}
 
-        {/* Error Banner */}
         {(errorBanner || voice.voiceError) && (
-          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-rose-200">
+          <div className="rounded-xl border border-[#F1C5C1] bg-[#FDF0EE] px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-[#9E2A2B]">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+              <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>{errorBanner || voice.voiceError}</span>
             </div>
             <button
@@ -422,86 +417,122 @@ export default function App() {
                 setErrorBanner(null);
                 voice.clearVoiceError();
               }}
-              className="p-1 rounded hover:bg-rose-500/20"
+              className="p-1 rounded hover:bg-[#9E2A2B]/10"
+              aria-label="Dismiss error"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
         )}
 
-        {/* Central Assistant Command Deck */}
-        <section className="rounded-3xl border border-slate-800/90 bg-slate-900/50 backdrop-blur-xl p-5 sm:p-6 shadow-[0_20px_80px_rgba(0,0,0,0.45)] flex flex-col items-center gap-5">
-          <VoiceOrb
-            state={orbState}
-            onClick={voice.toggleListening}
-            disabled={phase === 'thinking' || phase === 'executing'}
-            interimText={voice.interimText}
-          />
+        {/* Editorial Hero */}
+        <section className="grid grid-cols-1 md:grid-cols-12 items-center gap-6 md:gap-10">
+          <div className="md:col-span-7 space-y-3">
+            <h1 className="font-serif text-4xl sm:text-5xl tracking-tight text-[#1E211E] leading-[1.08]">
+              Your browser. Your voice.
+            </h1>
+            <p className="text-sm sm:text-base text-[#5F635E] max-w-xl leading-relaxed">
+              Speak or type natural commands in English, Hindi, or Hinglish to open pages, search,
+              and automate browser workflows with clarity and control.
+            </p>
+          </div>
+          <div className="md:col-span-5 flex justify-center md:justify-end">
+            <HeroVoiceBrowserIllustration className="w-full max-w-[290px] h-auto" />
+          </div>
+        </section>
 
-          {/* Live Transcript & Assistant Reply */}
-          {(transcript || currentPlan?.reply) && (
-            <div className="w-full max-w-3xl grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div className="p-3 rounded-2xl bg-slate-950/75 border border-slate-800">
-                <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500 mb-1">
-                  Recognized Command
-                </div>
-                <p className="text-sm text-slate-100">{transcript || '—'}</p>
-              </div>
-              <div className="p-3 rounded-2xl bg-slate-950/75 border border-cyan-500/25">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-cyan-400">
-                    VoxPilot Response
-                  </span>
-                  {currentPlan?.language && (
-                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-cyan-500/10 text-cyan-300">
-                      {currentPlan.language.toUpperCase()}
-                    </span>
-                  )}
-                </div>
-                <p className="text-sm text-cyan-100">
-                  {executionResult?.spoken_reply || currentPlan?.reply || '—'}
-                </p>
-              </div>
-            </div>
-          )}
+        {/* Central Command Deck */}
+        <section className="rounded-2xl border border-[#E5E1D8] bg-white p-4 sm:p-6 shadow-[0_1px_2px_rgba(30,33,30,0.04)] flex flex-col gap-4">
+          <form onSubmit={handleSubmit} className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={voice.toggleListening}
+              disabled={isBusy}
+              aria-label={voice.isListening ? 'Stop voice recording' : 'Start voice command'}
+              className={`h-11 w-11 rounded-xl border flex items-center justify-center transition shrink-0 disabled:opacity-50 ${
+                voice.isListening
+                  ? 'bg-[#364B3B] border-[#364B3B] text-white'
+                  : 'bg-[#FAF9F6] border-[#E5E1D8] text-[#364B3B] hover:border-[#364B3B]'
+              }`}
+              title={voice.isListening ? 'Stop listening' : 'Speak command'}
+            >
+              {voice.isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            </button>
 
-          {/* Typed Command Input Fallback */}
-          <form onSubmit={handleSubmit} className="w-full max-w-3xl flex gap-2">
             <input
               type="text"
               value={commandInput}
               onChange={(e) => setCommandInput(e.target.value)}
-              placeholder="Type a command in English, Hindi, or Hinglish... (e.g. 'Google par Python internships search karo')"
-              className="flex-1 px-4 py-3 rounded-2xl bg-slate-950/90 border border-slate-800 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/70 focus:ring-1 focus:ring-cyan-400/40 transition"
+              placeholder="Ask VoxPilot to open a site, search, or summarize…"
+              className="flex-1 h-11 px-4 rounded-xl bg-[#FAF9F6] border border-[#E5E1D8] text-sm text-[#1E211E] placeholder:text-[#8C9089] focus:outline-none focus:border-[#364B3B] focus:bg-white transition"
             />
+
             <button
               type="submit"
-              disabled={phase === 'thinking' || phase === 'executing'}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-cyan-500 to-sky-500 text-slate-950 font-semibold text-sm hover:from-cyan-400 hover:to-sky-400 transition disabled:opacity-50 shrink-0 shadow-[0_0_25px_rgba(34,211,238,0.25)]"
+              disabled={isBusy}
+              className="h-11 inline-flex items-center gap-2 px-4 sm:px-5 rounded-xl bg-[#364B3B] text-white font-medium text-sm hover:bg-[#2B3D2F] transition disabled:opacity-50 shrink-0"
             >
               <Send className="w-4 h-4" />
-              <span className="hidden sm:inline">Execute</span>
+              <span className="hidden sm:inline">Run</span>
             </button>
           </form>
 
-          {/* Quick Example Chips */}
-          <div className="w-full max-w-3xl flex flex-wrap items-center justify-center gap-2">
+          {/* Subtle Recording Waveform & Status */}
+          <VoiceOrb
+            state={orbState}
+            onClick={voice.toggleListening}
+            disabled={isBusy}
+            interimText={voice.interimText}
+          />
+
+          {/* Suggested Command Chips */}
+          <div className="pt-2 border-t border-[#E5E1D8] flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-[#8C9089] mr-1">
+              Try:
+            </span>
             {QUICK_COMMANDS.map((cmd) => (
               <button
                 key={cmd}
                 type="button"
-                disabled={phase === 'thinking' || phase === 'executing'}
+                disabled={isBusy}
                 onClick={() => runCommand(cmd, 'auto')}
-                className="text-xs px-3 py-1.5 rounded-full border border-slate-800 bg-slate-950/70 text-slate-300 hover:border-cyan-500/50 hover:text-cyan-200 transition disabled:opacity-50"
+                className="text-xs px-2.5 py-1 rounded-lg border border-[#E5E1D8] bg-[#FAF9F6] text-[#5F635E] hover:border-[#364B3B] hover:text-[#1E211E] transition disabled:opacity-50"
               >
                 {cmd}
               </button>
             ))}
           </div>
+
+          {/* Recognized Command & VoxPilot Response */}
+          {(transcript || currentPlan?.reply) && (
+            <div className="pt-2 border-t border-[#E5E1D8] grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5E1D8]">
+                <div className="text-[10px] font-mono uppercase tracking-wider text-[#8C9089] mb-1">
+                  Command
+                </div>
+                <p className="text-sm text-[#1E211E]">{transcript || '—'}</p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-[#EBF0EC]/60 border border-[#C8D6CB]">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#364B3B]">
+                    Response
+                  </span>
+                  {currentPlan?.language && (
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white border border-[#C8D6CB] text-[#364B3B]">
+                      {currentPlan.language.toUpperCase()}
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm text-[#1E211E]">
+                  {executionResult?.spoken_reply || currentPlan?.reply || '—'}
+                </p>
+              </div>
+            </div>
+          )}
         </section>
 
-        {/* Execution Logs + Browser Results + History */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Execution Status + Browser Results + Activity History */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <div className="lg:col-span-5 flex flex-col gap-5">
             <ExecutionSteps plan={currentPlan} steps={liveSteps} />
             <HistoryPanel
@@ -535,4 +566,3 @@ export default function App() {
     </div>
   );
 }
-
