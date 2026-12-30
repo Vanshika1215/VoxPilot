@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: voxpilot-secured
+    runtime: docker
+    plan: standard
+    numInstances: 1
+    autoDeployTrigger: "off"
+    dockerContext: .
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: VOXPILOT_TOKEN_HASHES
+        sync: false
+      - key: BROWSER_HEADLESS
+        value: "true"
+      - key: WEB_CONCURRENCY
+        value: "1"

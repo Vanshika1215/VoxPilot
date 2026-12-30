@@ -1,5 +1,5 @@
 from groq import Groq
-from .config import GROQ_API_KEY, GROQ_STT_MODEL, is_groq_configured
+from .config import groq_client, GROQ_STT_MODEL, is_groq_configured
 
 
 class STTUnavailableError(RuntimeError):
@@ -16,7 +16,7 @@ def get_client() -> Groq:
             "GROQ_API_KEY is not configured in backend/.env. Use browser voice input or configure GROQ_API_KEY."
         )
     if _client is None:
-        _client = Groq(api_key=GROQ_API_KEY)
+        _client = groq_client()
     return _client
 
 

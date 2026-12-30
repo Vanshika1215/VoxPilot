@@ -1,7 +1,23 @@
-const API_BASE = (import.meta.env.VITE_API_BASE || 'https://voxpilot-49lq.onrender.com').replace(/\/$/, '');
+const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '');
+
+let token = '';
+export async function signIn(value) {
+  token = value;
+  try {
+    await api.tabs();
+  } catch (err) {
+    token = '';
+    throw err;
+  }
+}
 
 async function request(path, options = {}) {
-  const res = await fetch(`${API_BASE}${path}`, options);
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    redirect: 'error',
+    signal: AbortSignal.timeout(85000),
+    headers: { ...options.headers, Authorization: `Bearer ${token}` },
+  });
   let data = null;
   const contentType = res.headers.get('content-type') || '';
   if (contentType.includes('application/json')) {
@@ -37,7 +53,7 @@ export const api = {
     request('/api/execute', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ plan, confirmed }),
+      body: JSON.stringify({ plan_id: plan.plan_id, confirmed }),
     }),
 
   command: (text, language = 'auto', confirmed = false) =>
@@ -83,17 +99,17 @@ export const api = {
 };
 
 export function createTaskSocket(onEvent, onStatusChange) {
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const host = import.meta.env.VITE_WS_HOST || 'voxpilot-49lq.onrender.com';
-  const ws = new WebSocket(`${protocol}//${host}/ws`);
-
-  ws.onopen = () => onStatusChange?.(true);
+  const url = new URL('/ws', API_BASE || window.location.origin);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ws = new WebSocket(url);
+  ws.onopen = () => ws.send(token);
   ws.onclose = () => onStatusChange?.(false);
   ws.onerror = () => onStatusChange?.(false);
   ws.onmessage = (evt) => {
     try {
       const payload = JSON.parse(evt.data);
-      onEvent?.(payload);
+      if (payload.type === 'authenticated') onStatusChange?.(true);
+      else onEvent?.(payload);
     } catch {
       // Ignore malformed WS payloads
     }

@@ -1,3 +1,4 @@
+from urllib.parse import urlsplit
 import re
 from .models import Plan, Step
 
@@ -25,6 +26,8 @@ def detect_sensitive_reason(text: str) -> str | None:
     """Return a human-readable confirmation reason if text matches sensitive patterns."""
     if not text:
         return None
+    if re.search("भेज|खरीद|भुगतान|हटाओ|मिटा|सबमिट|आवेदन|पासवर्ड|लॉगिन", text):
+        return "Please confirm this potentially sensitive action."
     for pattern, reason in SENSITIVE_PATTERNS:
         if pattern.search(text):
             return reason
@@ -33,7 +36,14 @@ def detect_sensitive_reason(text: str) -> str | None:
 
 def is_sensitive(step: Step) -> bool:
     """Check whether an individual step represents a potentially sensitive action."""
-    if step.sensitive:
+    if step.action.value in {"open_url", "new_tab"} and step.args.get("url"):
+        try:
+            url = urlsplit(str(step.args["url"]))
+            if url.path not in ("", "/") or url.query or url.fragment:
+                return True
+        except ValueError:
+            return True
+    if step.sensitive or step.action.value in {"click", "type_text", "press_key", "reload", "go_forward", "go_back"}:
         return True
     combined = f"{step.description} {step.args}"
     reason = detect_sensitive_reason(combined)
@@ -61,9 +71,46 @@ def evaluate_plan_safety(plan: Plan, original_command: str = "") -> Plan:
             if step_reason and step_reason not in reasons:
                 reasons.append(step_reason)
 
-    if reasons or plan.needs_confirmation:
+    if reasons or plan.needs_confirmation or any(s.sensitive for s in plan.steps):
         plan.needs_confirmation = True
         if not plan.confirmation_reason:
             plan.confirmation_reason = reasons[0] if reasons else "This action may modify data or perform an irreversible operation."
 
     return plan
+
+
+ARGUMENTS = {
+    "open_url": {"url"}, "new_tab": {"url"}, "switch_tab": {"index"},
+    "close_tab": {"index"}, "search": {"query", "engine"}, "click": {"selector"},
+    "type_text": {"selector", "text", "submit"}, "press_key": {"key"},
+    "scroll": {"direction"}, "wait": {"ms"}, "extract_text": {"scope"},
+}
+
+
+def validate_steps(plan):
+    from . import network
+    from .config import MAX_STEPS
+
+    if len(plan.steps) > min(MAX_STEPS, 30):
+        raise ValueError("Too many steps")
+    for step in plan.steps:
+        action, args = step.action.value, step.args
+        if args.keys() - ARGUMENTS.get(action, set()):
+            raise ValueError("Unexpected argument")
+        required = {"open_url": "url", "search": "query", "click": "selector",
+                    "type_text": "text", "press_key": "key", "switch_tab": "index"}
+        if action in required and required[action] not in args:
+            raise ValueError("Missing argument")
+        for key, value in args.items():
+            if key in ("index", "ms"):
+                valid = type(value) is int and 0 <= value <= (11 if key == "index" else 5000)
+            elif key == "submit":
+                valid = type(value) is bool
+            else:
+                valid = isinstance(value, str) and 0 < len(value.strip()) and len(value) <= 2000
+            if not valid:
+                raise ValueError("Invalid argument")
+        if "url" in args and not network.approved(args["url"]):
+            raise ValueError("Destination denied")
+        if "key" in args and args["key"] not in ("Enter", "Tab", "Escape", "Space", "ArrowUp", "ArrowDown", "Backspace"):
+            raise ValueError("Unsupported key")

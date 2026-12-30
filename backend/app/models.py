@@ -30,6 +30,7 @@ class Step(BaseModel):
 
 
 class Plan(BaseModel):
+    plan_id: str = ""
     intent: str
     language: str = "en"
     reply: str
@@ -47,19 +48,19 @@ class TranscribeResponse(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    text: str
-    language: str = "auto"
+    model_config = {"extra": "forbid"}
+    text: str = Field(max_length=2000)
+    language: Literal["auto", "en", "hi", "hinglish"] = "auto"
 
 
-class CommandRequest(BaseModel):
-    text: str
-    language: str = "auto"
-    confirmed: bool = False
+class CommandRequest(ChatRequest):
+    confirmed: Literal[False] = False
 
 
 class ExecuteRequest(BaseModel):
-    plan: Plan
-    confirmed: bool = False
+    model_config = {"extra": "forbid"}
+    plan_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    confirmed: bool = Field(False, strict=True)
 
 
 class StepStatus(BaseModel):
@@ -108,11 +109,11 @@ class CommandResponse(BaseModel):
 
 
 class TabSwitchRequest(BaseModel):
-    index: int
+    index: int = Field(ge=0, le=11, strict=True)
 
 
 class TabCloseRequest(BaseModel):
-    index: Optional[int] = None
+    index: Optional[int] = Field(None, ge=0, le=11, strict=True)
 
 
 class HistoryEntry(BaseModel):

@@ -1,3 +1,4 @@
+from conftest import AUTH, OTHER
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -47,7 +48,7 @@ def local_test_server():
 
 
 def test_health_endpoint():
-    with TestClient(app) as client:
+    with TestClient(app, headers=AUTH) as client:
         res = client.get("/health")
         assert res.status_code == 200
         data = res.json()
@@ -89,9 +90,9 @@ def test_safety_confirmation_gate():
         assert p.needs_confirmation is True, f"Expected confirmation for: {dangerous}"
         assert p.confirmation_reason
 
-    with TestClient(app) as client:
-        p = fallback_plan("Delete my account")
-        res = client.post("/api/execute", json={"plan": p.model_dump(), "confirmed": False})
+    with TestClient(app, headers=AUTH) as client:
+        p = client.post("/api/plan", json={"text": "Delete my account"}).json()
+        res = client.post("/api/execute", json={"plan_id": p["plan_id"], "confirmed": False})
         assert res.status_code == 200
         body = res.json()
         assert body["status"] == "awaiting_confirmation"
@@ -99,7 +100,7 @@ def test_safety_confirmation_gate():
 
 
 def test_invalid_and_empty_commands():
-    with TestClient(app) as client:
+    with TestClient(app, headers=AUTH) as client:
         empty_res = client.post("/api/plan", json={"text": "   ", "language": "auto"})
         assert empty_res.status_code == 400
 
@@ -115,7 +116,7 @@ def test_missing_api_key_transcribe_returns_503(monkeypatch):
     import app.stt as stt_mod
     monkeypatch.setattr(stt_mod, "is_groq_configured", lambda: False)
     monkeypatch.setattr(stt_mod, "_client", None)
-    with TestClient(app) as client:
+    with TestClient(app, headers=AUTH) as client:
         res = client.post(
             "/api/transcribe",
             files={"file": ("cmd.webm", b"dummy-audio-bytes", "audio/webm")},
@@ -138,9 +139,30 @@ def test_extractive_summarizer_fallback():
 
 def test_real_playwright_browser_local_e2e(local_test_server, monkeypatch):
     import app.browser as browser_mod
+    from urllib.request import build_opener, ProxyHandler
+    with build_opener(ProxyHandler({})).open(local_test_server, timeout=3) as response:
+        html = response.read()
+    local_test_server = "https://fixture.test/"
+
+    async def fixture_route(route):
+        if route.request.url == local_test_server:
+            await route.fulfill(content_type="text/html", body=html)
+        else:
+            await original(route)
+
+    from app import network
+    blocked_hosts = []
+
+    async def deny(host):
+        blocked_hosts.append(host)
+        raise ValueError("Offline")
+
+    monkeypatch.setattr(network, "resolve_public", deny)
+    original = browser_mod.guard
+    monkeypatch.setattr(browser_mod, "guard", fixture_route)
     monkeypatch.setattr(browser_mod, "BROWSER_HEADLESS", True)
 
-    with TestClient(app) as client:
+    with TestClient(app, headers=AUTH) as client:
         # 1. Open local page, type, click, scroll, and summarize
         plan_obj = Plan(
             intent="local_e2e",
@@ -155,7 +177,7 @@ def test_real_playwright_browser_local_e2e(local_test_server, monkeypatch):
                 Step(action=ActionType.summarize_page, args={}, description="Summarize active page"),
             ],
         )
-        res = client.post("/api/execute", json={"plan": plan_obj.model_dump(), "confirmed": True})
+        res = execute_fixture(client, monkeypatch, plan_obj)
         assert res.status_code == 200
         body = res.json()
         assert body["success"] is True, f"Execution failed: {body}"
@@ -163,9 +185,15 @@ def test_real_playwright_browser_local_e2e(local_test_server, monkeypatch):
         assert "VoxPilot" in body["summary"]
         assert len(body["tabs"]) == 2
 
+        assert client.get("/api/tabs", headers=OTHER).json()["tabs"] == []
+        assert len(client.get("/api/tabs").json()["tabs"]) == 2
+
         # 2. Switch and close tabs via API
+        preview = client.post("/api/plan", json={"text": "another preview"}).json()
         sw = client.post("/api/tabs/switch", json={"index": 0})
         assert sw.status_code == 200
+        stale = client.post("/api/execute", json={"plan_id": preview["plan_id"], "confirmed": True})
+        assert stale.status_code == 404
         cl = client.post("/api/tabs/close", json={"index": 1})
         assert cl.status_code == 200
         assert len(cl.json()["tabs"]) == 1
@@ -177,12 +205,20 @@ def test_real_playwright_browser_local_e2e(local_test_server, monkeypatch):
             reply="Opening invalid host",
             steps=[Step(action=ActionType.open_url, args={"url": "https://nonexistent.invalid.localdomain.test"}, description="Open bad URL")],
         )
-        bad_res = client.post("/api/execute", json={"plan": bad_plan.model_dump(), "confirmed": True})
+        bad_res = execute_fixture(client, monkeypatch, bad_plan)
         assert bad_res.status_code == 200
         bad_body = bad_res.json()
         assert bad_body["success"] is False
         assert bad_body["status"] == "failed"
         assert bad_body["steps"][0]["status"] == "error"
         assert bad_body["error"]
+        assert "nonexistent.invalid.localdomain.test" in blocked_hosts
 
         client.post("/api/browser/close")
+
+
+def execute_fixture(client, monkeypatch, plan):
+    monkeypatch.setattr("app.main.build_plan", lambda *args: plan.model_copy(deep=True))
+    prepared = client.post("/api/plan", json={"text": plan.intent})
+    assert prepared.status_code == 200, prepared.text
+    return client.post("/api/execute", json={"plan_id": prepared.json()["plan_id"], "confirmed": True})

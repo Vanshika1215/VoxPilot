@@ -56,7 +56,7 @@ export default function ConfirmModal({ open, plan, commandText, onConfirm, onCan
               }`}
             >
               <span>
-                {idx + 1}. {s.description || s.action}
+                {idx + 1}. {s.description || s.action}<code className="block break-all">{s.action} {JSON.stringify(s.args)}</code>
               </span>
               <span className="font-mono text-[10px] uppercase px-1.5 py-0.5 rounded bg-white border border-[#E5E1D8] text-[#5F635E]">
                 {s.action}

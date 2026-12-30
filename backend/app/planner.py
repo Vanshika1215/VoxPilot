@@ -1,7 +1,7 @@
 import json
 import re
 from groq import Groq
-from .config import GROQ_API_KEY, GROQ_MODEL, is_groq_configured
+from .config import groq_client, GROQ_MODEL, is_groq_configured
 from .models import ActionType, Plan, Step
 from .safety import detect_sensitive_reason, evaluate_plan_safety
 
@@ -87,7 +87,7 @@ _client: Groq | None = None
 def get_client() -> Groq:
     global _client
     if _client is None:
-        _client = Groq(api_key=GROQ_API_KEY)
+        _client = groq_client()
     return _client
 
 
@@ -112,15 +112,17 @@ def _clean_json_text(raw: str) -> str:
 
 def _parse_plan_payload(data: dict, planner_mode: str, original_text: str) -> Plan:
     raw_steps = data.get("steps", []) or []
+    if not isinstance(raw_steps, list):
+        raise ValueError("Invalid steps")
     valid_steps: list[Step] = []
     allowed_actions = {a.value for a in ActionType}
 
     for item in raw_steps:
-        if not isinstance(item, dict):
-            continue
+        if not isinstance(item, dict) or not isinstance(item.get("args", {}), dict):
+            raise ValueError("Invalid step")
         action_name = str(item.get("action", "")).strip()
         if action_name not in allowed_actions:
-            continue
+            raise ValueError("Unsupported action")
         valid_steps.append(
             Step(
                 action=ActionType(action_name),

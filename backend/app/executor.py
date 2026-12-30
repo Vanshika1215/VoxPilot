@@ -4,7 +4,8 @@ from typing import Any, Awaitable, Callable
 from urllib.parse import quote_plus
 from playwright.async_api import Page
 
-from .browser import bm
+from .browser import BrowserManager
+from . import network
 from .config import MAX_STEPS, STEP_TIMEOUT_MS
 from .models import ExecuteResponse, Plan, SearchResultItem, Step, StepStatus
 from .planner import summarize_content
@@ -15,10 +16,8 @@ EventCallback = Callable[[dict[str, Any]], Awaitable[None]]
 
 def _normalize_url(raw: str) -> str:
     url = (raw or "").strip()
-    if not url:
-        raise ValueError("URL cannot be empty.")
-    if not url.startswith(("http://", "https://", "about:", "file://")):
-        url = f"https://{url}"
+    if not network.approved(url):
+        raise ValueError("Destination denied")
     return url
 
 
@@ -57,17 +56,6 @@ async def _safe_goto(page: Page, url: str, timeout_ms: int) -> None:
                 pass
         raise
 
-
-async def _dismiss_common_banners(page: Page) -> None:
-    """Best-effort dismiss cookie consent banners without bypassing security/captchas."""
-    for label in ("Accept all", "I agree", "Reject all", "Accept cookies"):
-        try:
-            btn = page.get_by_role("button", name=label).first
-            if await btn.is_visible(timeout=500):
-                await btn.click(timeout=1000)
-                return
-        except Exception:
-            pass
 
 
 async def _extract_search_results(page: Page, engine: str) -> list[SearchResultItem]:
@@ -158,26 +146,16 @@ async def _smart_click(page: Page, selector: str) -> None:
     if not sel:
         raise ValueError("Click target selector cannot be empty.")
 
-    # Try CSS selector first if it looks like CSS or matches directly
-    try:
-        loc = page.locator(sel).first
-        if await loc.count() > 0:
-            await loc.click(timeout=STEP_TIMEOUT_MS)
-            return
-    except Exception:
-        pass
-
-    # Try role/text strategies for natural-language click targets
-    for attempt in (
-        lambda: page.get_by_role("button", name=sel).first.click(timeout=4000),
-        lambda: page.get_by_role("link", name=sel).first.click(timeout=4000),
-        lambda: page.get_by_text(sel, exact=False).first.click(timeout=4000),
-    ):
+    # Resolve alternatives before dispatch. A timed-out click may already have acted.
+    for loc in (page.locator(sel).first, page.get_by_role("button", name=sel).first,
+                page.get_by_role("link", name=sel).first, page.get_by_text(sel, exact=False).first):
         try:
-            await attempt()
-            return
+            if not await loc.count():
+                continue
         except Exception:
             continue
+        await loc.click(timeout=STEP_TIMEOUT_MS)
+        return
 
     raise RuntimeError(f"Could not find clickable element matching '{sel}'.")
 
@@ -198,13 +176,14 @@ async def _smart_type(page: Page, selector: str, text: str, submit: bool = False
     for get_loc in locators:
         try:
             loc = get_loc()
-            if await loc.count() > 0:
-                await loc.fill(value, timeout=STEP_TIMEOUT_MS)
-                if submit:
-                    await loc.press("Enter")
-                return
+            if not await loc.count():
+                continue
         except Exception:
             continue
+        await loc.fill(value, timeout=STEP_TIMEOUT_MS)
+        if submit:
+            await loc.press("Enter")
+        return
 
     raise RuntimeError(f"Could not find input field matching '{sel}'.")
 
@@ -216,7 +195,7 @@ async def _extract_readable_text(page: Page, scope: str = "body") -> str:
                 ? document.querySelector(scope)
                 : (document.querySelector('main') || document.querySelector('article') || document.body);
             const target = preferred || document.body;
-            return target ? (target.innerText || '') : '';
+            return target ? (target.innerText || '').slice(0, 50000) : '';
         }""", scope)
         lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
         return "\n".join(lines)
@@ -234,6 +213,7 @@ async def _emit(event_cb: EventCallback | None, payload: dict[str, Any]) -> None
 
 async def execute_plan(
     plan: Plan,
+    bm: BrowserManager,
     confirmed: bool = False,
     task_id: str | None = None,
     event_cb: EventCallback | None = None,
@@ -312,7 +292,6 @@ async def execute_plan(
             if a == "open_url":
                 target_url = _normalize_url(str(args.get("url", "")))
                 await _safe_goto(page, target_url, STEP_TIMEOUT_MS)
-                await _dismiss_common_banners(page)
                 page_title = await page.title()
                 page_url = page.url
                 st.detail = f"Opened {page_title or page_url}"
@@ -352,7 +331,6 @@ async def execute_plan(
                 engine = str(args.get("engine", "google")).lower()
                 search_url = _build_search_url(query, engine)
                 await _safe_goto(page, search_url, STEP_TIMEOUT_MS)
-                await _dismiss_common_banners(page)
                 page_title = await page.title()
                 page_url = page.url
 
@@ -430,7 +408,7 @@ async def execute_plan(
                     raise RuntimeError("No webpage is currently open to summarize. Open a website first.")
                 extracted = await _extract_readable_text(page, str(args.get("scope", "body")))
                 if a == "summarize_page":
-                    summary_text = summarize_content(page_title, page_url, extracted, checked_plan.language)
+                    summary_text = await asyncio.to_thread(summarize_content, page_title, page_url, extracted, checked_plan.language)
                     st.detail = f"Summarized '{page_title or page_url}' ({len(extracted)} chars)"
                 else:
                     st.detail = f"Extracted {len(extracted)} characters"
@@ -438,8 +416,8 @@ async def execute_plan(
             st.status = "done"
         except Exception as exc:
             st.status = "error"
-            st.detail = str(exc)
-            last_error = str(exc)
+            st.detail = "Browser step failed or destination blocked."
+            last_error = st.detail
             await _emit(event_cb, {"type": "step_update", "task_id": tid, "step": st.model_dump()})
             # Mark remaining steps as skipped
             for j in range(i + 1, len(statuses)):

@@ -53,7 +53,7 @@ export default function ResultsPanel({
           </div>
           {pageUrl && pageUrl.startsWith('http') && (
             <a
-              href={pageUrl}
+              href={pageUrl?.startsWith('https://') ? pageUrl : undefined}
               target="_blank"
               rel="noreferrer"
               className="shrink-0 p-2 rounded-lg border border-[#E5E1D8] bg-white text-[#5F635E] hover:text-[#364B3B] hover:border-[#364B3B] transition"
@@ -127,7 +127,7 @@ export default function ResultsPanel({
             {results.map((item, idx) => (
               <a
                 key={`${item.url}-${idx}`}
-                href={item.url || '#'}
+                href={item.url?.startsWith('https://') ? item.url : undefined}
                 target="_blank"
                 rel="noreferrer"
                 className="block p-3 rounded-xl bg-[#FAF9F6] border border-[#E5E1D8] hover:border-[#364B3B] transition group"

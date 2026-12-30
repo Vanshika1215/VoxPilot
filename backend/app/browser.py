@@ -1,3 +1,6 @@
+import os
+import asyncio
+from .network import guard, tunnel
 from playwright.async_api import Browser, BrowserContext, Page, Playwright, async_playwright
 from .config import BROWSER_HEADLESS, BROWSER_SLOW_MO
 from .models import TabInfo
@@ -7,6 +10,7 @@ class BrowserManager:
     """Manages a persistent Playwright Chromium browser, context, and tabs."""
 
     def __init__(self) -> None:
+        self.proxy = None
         self.pw: Playwright | None = None
         self.browser: Browser | None = None
         self.context: BrowserContext | None = None
@@ -20,12 +24,23 @@ class BrowserManager:
             return
         await self.stop()
         self.pw = await async_playwright().start()
+        self.proxy = await asyncio.start_server(tunnel, "127.0.0.1", 0, limit=8192)
+        port = self.proxy.sockets[0].getsockname()[1]
         self.browser = await self.pw.chromium.launch(
             headless=BROWSER_HEADLESS,
             slow_mo=BROWSER_SLOW_MO,
-            args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
+            chromium_sandbox=True,
+            env={k: v for k, v in os.environ.items() if k.upper() in {
+                "PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "HOME",
+                "USERPROFILE", "LOCALAPPDATA", "APPDATA", "DISPLAY", "LANG", "XAUTHORITY"
+            }},
+            proxy={"server": f"http://127.0.0.1:{port}", "bypass": "<-loopback>"},
+            args=["--disable-quic", "--disable-background-networking",
+                  "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+                  "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
         )
         self.context = await self.browser.new_context(
+            service_workers="block", accept_downloads=False,
             viewport={"width": 1280, "height": 800},
             locale="en-IN",
             user_agent=(
@@ -34,6 +49,7 @@ class BrowserManager:
                 "Chrome/128.0.0.0 Safari/537.36"
             ),
         )
+        await self.context.route("**/*", guard)
         self.page = await self.context.new_page()
 
     async def stop(self) -> None:
@@ -52,6 +68,10 @@ class BrowserManager:
                 await self.pw.stop()
         except Exception:
             pass
+        if self.proxy:
+            self.proxy.close()
+            await self.proxy.wait_closed()
+            self.proxy = None
         self.page = None
         self.context = None
         self.browser = None
@@ -73,6 +93,8 @@ class BrowserManager:
     async def new_tab(self, url: str | None = None, timeout_ms: int = 15000) -> Page:
         await self.ensure()
         assert self.context is not None
+        if len(self.context.pages) >= 12:
+            raise ValueError("Tab limit")
         np = await self.context.new_page()
         self.page = np
         if url:
@@ -136,6 +158,3 @@ class BrowserManager:
             except Exception:
                 pass
         return await self.get_tabs()
-
-
-bm = BrowserManager()
